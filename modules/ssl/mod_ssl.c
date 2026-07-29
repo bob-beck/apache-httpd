@@ -122,6 +122,17 @@ static const command_rec ssl_config_cmds[] = {
     SSL_CMD_SRV(CertificateChainFile, TAKE1,
                 "SSL Server CA Certificate Chain file "
                 "('/path/to/file' - PEM encoded)")
+#ifdef HAVE_SSL_CTX_ADD1_CREDENTIAL
+    SSL_CMD_SRV(TAICertificateFile, TAKE1,
+                "SSL Server Certificate file decorated with a trust anchor "
+                "identifier ('/path/to/file' - PEM encoded)")
+    SSL_CMD_SRV(TAICertificateKeyFile, TAKE1,
+                "SSL Server Private Key file for a decorated certificate "
+                "('/path/to/file' - PEM encoded)")
+    SSL_CMD_SRV(TAICertificatePreference, TAKE1,
+                "Order in which decorated certificates are served "
+                "('size' (default) or 'config')")
+#endif
 #ifdef HAVE_TLS_SESSION_TICKETS
     SSL_CMD_SRV(SessionTicketKeyFile, TAKE1,
                 "TLS session ticket encryption/decryption key file (RFC 5077) "
