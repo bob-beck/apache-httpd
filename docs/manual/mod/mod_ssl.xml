@@ -1114,6 +1114,123 @@ required for changes to take effect.</p>
 </directivesynopsis>
 
 <directivesynopsis>
+<name>SSLTAICertificateFile</name>
+<description>Server PEM-encoded certificate chain carrying a trust anchor
+identifier</description>
+<syntax>SSLTAICertificateFile <var>file-path</var></syntax>
+<contextlist><context>server config</context>
+<context>virtual host</context></contextlist>
+<compatibility>Available if the OpenSSL library provides the credential
+API.</compatibility>
+
+<usage>
+<p>
+This directive points to a PEM-encoded certification path which is preceded
+by a <code>CERTIFICATE PROPERTIES</code> block naming the trust anchor it
+chains to, as described in
+<a href="https://datatracker.ietf.org/doc/draft-ietf-tls-trust-anchor-ids/"
+>draft-ietf-tls-trust-anchor-ids</a>.  Such a path is served when a client
+requests that trust anchor in the <code>trust_anchors</code> extension.</p>
+
+<p>
+The directive can be used multiple times to offer paths for several trust
+anchors, and one file may hold several paths.  Where more than one satisfies a
+client's request, the smallest is sent, unless <directive
+module="mod_ssl">SSLTAICertificatePreference</directive> says otherwise.</p>
+
+<p>
+The certificate configured with <directive
+module="mod_ssl">SSLCertificateFile</directive> is served to a client which
+requests no trust anchor this server has a path for.</p>
+
+<example><title>Example</title>
+<highlight language="config">
+SSLCertificateFile "/usr/local/apache2/conf/ssl.crt/fallback.crt"
+SSLCertificateKeyFile "/usr/local/apache2/conf/ssl.key/fallback.key"
+
+SSLTAICertificateFile "/usr/local/apache2/conf/tai/example-chain.pem"
+SSLTAICertificateKeyFile "/usr/local/apache2/conf/tai/example.key"
+</highlight>
+</example>
+
+<p>
+Snippets naming individual paths can be included, so that a client which
+issues certificates need not edit the configuration:</p>
+
+<example>
+<highlight language="config">
+IncludeOptional conf/tai/*.conf
+</highlight>
+</example>
+
+<p>A snippet written under a temporary name and renamed into place is not read
+while it is incomplete.</p>
+</usage>
+</directivesynopsis>
+
+<directivesynopsis>
+<name>SSLTAICertificateKeyFile</name>
+<description>Server PEM-encoded private key file for a certificate carrying a
+trust anchor identifier</description>
+<syntax>SSLTAICertificateKeyFile <var>file-path</var></syntax>
+<contextlist><context>server config</context>
+<context>virtual host</context></contextlist>
+<compatibility>Available if the OpenSSL library provides the credential
+API.</compatibility>
+
+<usage>
+<p>
+This directive points to a PEM-encoded private key file for a path configured
+with <directive module="mod_ssl">SSLTAICertificateFile</directive>.</p>
+
+<p>
+Each path is served with the key belonging to its own certificate, rather than
+with the key configured at the same position, as
+<directive module="mod_ssl">SSLCertificateKeyFile</directive> is.  One key may
+serve several paths, and a path whose file already contains its key needs no
+<directive module="mod_ssl">SSLTAICertificateKeyFile</directive>.</p>
+
+<note type="warning"><title>Encrypted keys are not supported</title>
+<p>The pass phrase dialog configured by <directive
+module="mod_ssl">SSLPassPhraseDialog</directive> does not apply to these
+keys.  An encrypted key is reported as unreadable at startup.</p>
+</note>
+</usage>
+</directivesynopsis>
+
+<directivesynopsis>
+<name>SSLTAICertificatePreference</name>
+<description>Order in which paths carrying a trust anchor identifier are
+served</description>
+<syntax>SSLTAICertificatePreference size|config</syntax>
+<default>SSLTAICertificatePreference size</default>
+<contextlist><context>server config</context>
+<context>virtual host</context></contextlist>
+<compatibility>Available if the OpenSSL library provides the credential
+API.</compatibility>
+
+<usage>
+<p>
+This directive sets the order in which the paths configured with <directive
+module="mod_ssl">SSLTAICertificateFile</directive> are offered, where more
+than one of them satisfies a client's request.</p>
+
+<p>
+With <code>size</code>, the default, the smallest path on the wire is sent,
+which keeps the handshake short.  With <code>config</code> the paths are
+offered in the order they were configured, and in the order they appear
+within a file holding several of them, so that a file written by a certificate
+issuing client expresses its own order of preference.</p>
+
+<example><title>Example</title>
+<highlight language="config">
+SSLTAICertificatePreference config
+</highlight>
+</example>
+</usage>
+</directivesynopsis>
+
+<directivesynopsis>
 <name>SSLCertificateChainFile</name>
 <description>File of PEM-encoded Server CA Certificates</description>
 <syntax>SSLCertificateChainFile <var>file-path</var></syntax>

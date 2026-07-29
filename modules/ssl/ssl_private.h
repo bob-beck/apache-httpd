@@ -541,6 +541,17 @@ typedef enum {
     SSL_ENABLED_TRUE     = 1,
 } ssl_enabled_t;
 
+#ifdef HAVE_SSL_CTX_ADD1_CREDENTIAL
+/*
+ * Define the order in which trust anchor credentials are served
+ */
+typedef enum {
+    SSL_TAI_PREFERENCE_UNSET  = UNSET,
+    SSL_TAI_PREFERENCE_SIZE   = 0,
+    SSL_TAI_PREFERENCE_CONFIG = 1
+} ssl_tai_preference_t;
+#endif
+
 /**
  * Define the SSL requirement structure
  */
@@ -758,6 +769,15 @@ typedef struct {
     apr_array_header_t *cert_files;
     apr_array_header_t *key_files;
 
+#ifdef HAVE_SSL_CTX_ADD1_CREDENTIAL
+    /* Lists of configured trust anchor decorated chains, and of the keys
+     * they are served with.  The keys are a pool rather than a list parallel
+     * to the chains: each chain is matched to the key for its own leaf, so
+     * one key may serve several chains. */
+    apr_array_header_t *tai_cert_files;
+    apr_array_header_t *tai_key_files;
+#endif
+
     /** Certificates which specify the set of CA names which should be
      * sent in the CertificateRequest message: */
     const char  *ca_name_path;
@@ -839,6 +859,11 @@ typedef struct {
     const char   *pphrase_dialog_path;
 
     const char  *cert_chain;
+
+#ifdef HAVE_SSL_CTX_ADD1_CREDENTIAL
+    /** the order in which trust anchor credentials are served */
+    ssl_tai_preference_t tai_preference;
+#endif
 
     /** certificate revocation list */
     const char    *crl_path;
@@ -965,6 +990,13 @@ const char  *ssl_cmd_SSLECHKeyDir(cmd_parms *cmd, void *dcfg, const char *arg);
 const char  *ssl_cmd_SSLCipherSuite(cmd_parms *, void *, const char *, const char *);
 const char  *ssl_cmd_SSLCertificateFile(cmd_parms *, void *, const char *);
 const char  *ssl_cmd_SSLCertificateKeyFile(cmd_parms *, void *, const char *);
+#ifdef HAVE_SSL_CTX_ADD1_CREDENTIAL
+const char  *ssl_cmd_SSLTAICertificateFile(cmd_parms *, void *, const char *);
+const char  *ssl_cmd_SSLTAICertificateKeyFile(cmd_parms *, void *,
+                                              const char *);
+const char  *ssl_cmd_SSLTAICertificatePreference(cmd_parms *, void *,
+                                                 const char *);
+#endif
 const char  *ssl_cmd_SSLCertificateChainFile(cmd_parms *, void *, const char *);
 const char  *ssl_cmd_SSLCACertificatePath(cmd_parms *, void *, const char *);
 const char  *ssl_cmd_SSLCACertificateFile(cmd_parms *, void *, const char *);

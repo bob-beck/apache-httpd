@@ -129,6 +129,10 @@ static void modssl_ctx_init(modssl_ctx_t *mctx, apr_pool_t *p)
 
     mctx->cert_chain          = NULL;
 
+#ifdef HAVE_SSL_CTX_ADD1_CREDENTIAL
+    mctx->tai_preference      = SSL_TAI_PREFERENCE_UNSET;
+#endif
+
     mctx->crl_path            = NULL;
     mctx->crl_file            = NULL;
     mctx->crl_check_mask      = UNSET;
@@ -203,6 +207,11 @@ static void modssl_ctx_init_server(SSLSrvConfigRec *sc,
     mctx->pks->cert_files = apr_array_make(p, 3, sizeof(char *));
     mctx->pks->key_files  = apr_array_make(p, 3, sizeof(char *));
 
+#ifdef HAVE_SSL_CTX_ADD1_CREDENTIAL
+    mctx->pks->tai_cert_files = apr_array_make(p, 3, sizeof(char *));
+    mctx->pks->tai_key_files  = apr_array_make(p, 3, sizeof(char *));
+#endif
+
 #ifdef HAVE_TLS_SESSION_TICKETS
     mctx->ticket_key = apr_pcalloc(p, sizeof(*mctx->ticket_key));
 #endif
@@ -275,6 +284,10 @@ static void modssl_ctx_cfg_merge(apr_pool_t *p,
 
     cfgMergeString(cert_chain);
 
+#ifdef HAVE_SSL_CTX_ADD1_CREDENTIAL
+    cfgMergeInt(tai_preference);
+#endif
+
     cfgMerge(crl_path, NULL);
     cfgMerge(crl_file, NULL);
     cfgMergeInt(crl_check_mask);
@@ -335,6 +348,11 @@ static void modssl_ctx_cfg_merge_server(apr_pool_t *p,
 
     cfgMergeArray(pks->cert_files);
     cfgMergeArray(pks->key_files);
+
+#ifdef HAVE_SSL_CTX_ADD1_CREDENTIAL
+    cfgMergeArray(pks->tai_cert_files);
+    cfgMergeArray(pks->tai_key_files);
+#endif
 
     cfgMergeString(pks->ca_name_path);
     cfgMergeString(pks->ca_name_file);
@@ -1083,6 +1101,62 @@ const char *ssl_cmd_SSLCertificateKeyFile(cmd_parms *cmd,
 
     return NULL;
 }
+
+#ifdef HAVE_SSL_CTX_ADD1_CREDENTIAL
+
+const char *ssl_cmd_SSLTAICertificateFile(cmd_parms *cmd,
+                                          void *dcfg,
+                                          const char *arg)
+{
+    SSLSrvConfigRec *sc = mySrvConfig(cmd->server);
+    const char *err;
+
+    if ((err = ssl_cmd_check_file(cmd, &arg))) {
+        return err;
+    }
+
+    *(const char **)apr_array_push(sc->server->pks->tai_cert_files) = arg;
+
+    return NULL;
+}
+
+const char *ssl_cmd_SSLTAICertificateKeyFile(cmd_parms *cmd,
+                                             void *dcfg,
+                                             const char *arg)
+{
+    SSLSrvConfigRec *sc = mySrvConfig(cmd->server);
+    const char *err;
+
+    if ((err = ssl_cmd_check_file(cmd, &arg))) {
+        return err;
+    }
+
+    *(const char **)apr_array_push(sc->server->pks->tai_key_files) = arg;
+
+    return NULL;
+}
+
+const char *ssl_cmd_SSLTAICertificatePreference(cmd_parms *cmd,
+                                                void *dcfg,
+                                                const char *arg)
+{
+    SSLSrvConfigRec *sc = mySrvConfig(cmd->server);
+
+    if (strcEQ(arg, "size")) {
+        sc->server->tai_preference = SSL_TAI_PREFERENCE_SIZE;
+    }
+    else if (strcEQ(arg, "config")) {
+        sc->server->tai_preference = SSL_TAI_PREFERENCE_CONFIG;
+    }
+    else {
+        return apr_pstrcat(cmd->pool, "Invalid SSLTAICertificatePreference: ",
+                           arg, NULL);
+    }
+
+    return NULL;
+}
+
+#endif
 
 const char *ssl_cmd_SSLCertificateChainFile(cmd_parms *cmd,
                                             void *dcfg,

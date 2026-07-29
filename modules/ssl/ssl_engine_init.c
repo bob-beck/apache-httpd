@@ -1658,6 +1658,121 @@ static int ssl_no_passwd_prompt_cb(char *buf, int size, int rwflag,
 #define LOG_SOURCE(mc_) "provider"
 #endif
 
+#ifdef HAVE_SSL_CTX_ADD1_CREDENTIAL
+/*
+ * Install the SSLTAICertificateFile chains as credentials, to be served when
+ * a client requests their trust anchor in the trust_anchors extension
+ * (draft-ietf-tls-trust-anchor-ids).  The chains are read here rather than
+ * with SSL_CTX_use_certificate_file() because the CERTIFICATE PROPERTIES
+ * block carrying the trust anchor identifier has to be parsed with them.
+ *
+ * The keys named by SSLTAICertificateKeyFile are a pool, not a list parallel
+ * to the chains: each chain is matched to the key for its own leaf, so one key
+ * may serve several chains, and a chain carrying its own key needs no entry.
+ * Encrypted keys are not supported here, as the passphrase machinery is tied
+ * to the SSLCertificateKeyFile indices.
+ */
+static apr_status_t ssl_init_server_tai_certs(server_rec *s,
+                                              apr_pool_t *ptemp,
+                                              modssl_ctx_t *mctx)
+{
+    const char *file;
+    int i, n;
+    apr_status_t rv = APR_EGENERAL;
+    BIO *bio;
+    SSL_CREDENTIAL *cred;
+    STACK_OF(EVP_PKEY) *keys;
+    STACK_OF(SSL_CREDENTIAL) *creds;
+
+    keys = sk_EVP_PKEY_new_null();
+    creds = sk_SSL_CREDENTIAL_new_null();
+
+    if (keys == NULL || creds == NULL) {
+        goto cleanup;
+    }
+
+    for (i = 0; i < mctx->pks->tai_key_files->nelts; i++) {
+        file = APR_ARRAY_IDX(mctx->pks->tai_key_files, i, const char *);
+
+        if (!(bio = BIO_new_file(file, "r"))) {
+            ap_log_error(APLOG_MARK, APLOG_EMERG, 0, s, APLOGNO(10599)
+                         "Init: Can't open trust anchor private key file %s",
+                         file);
+            goto cleanup;
+        }
+
+        if (SSL_parse_private_keys(bio, keys) < 1) {
+            ap_log_error(APLOG_MARK, APLOG_EMERG, 0, s, APLOGNO(10600)
+                         "Init: Can't read trust anchor private key file %s,"
+                         " an encrypted key cannot be used here", file);
+            ssl_log_ssl_error(SSLLOG_MARK, APLOG_EMERG, s);
+            BIO_free(bio);
+            goto cleanup;
+        }
+
+        BIO_free(bio);
+    }
+
+    for (i = 0; i < mctx->pks->tai_cert_files->nelts; i++) {
+        file = APR_ARRAY_IDX(mctx->pks->tai_cert_files, i, const char *);
+
+        if (!(bio = BIO_new_file(file, "r"))) {
+            ap_log_error(APLOG_MARK, APLOG_EMERG, 0, s, APLOGNO(10601)
+                         "Init: Can't open trust anchor certificate file %s",
+                         file);
+            goto cleanup;
+        }
+
+        if (SSL_parse_certificates_with_properties(bio, keys, creds) < 1) {
+            ap_log_error(APLOG_MARK, APLOG_EMERG, 0, s, APLOGNO(10602)
+                         "Init: Can't read trust anchor certificate file %s,"
+                         " check that it carries a CERTIFICATE PROPERTIES"
+                         " block and that its key is configured", file);
+            ssl_log_ssl_error(SSLLOG_MARK, APLOG_EMERG, s);
+            BIO_free(bio);
+            goto cleanup;
+        }
+
+        BIO_free(bio);
+    }
+
+    /*
+     * Credentials are served in the order they are added.  By default they
+     * are sorted by size, so that where more than one satisfies a client's
+     * request, the smallest is sent.  With SSLTAICertificatePreference set
+     * to config they keep the configured order instead, which a file holding
+     * several chains uses to express its own order of preference.
+     */
+    if (mctx->tai_preference != SSL_TAI_PREFERENCE_CONFIG) {
+        sk_SSL_CREDENTIAL_set_cmp_func(creds, SSL_CREDENTIAL_size_cmp);
+        sk_SSL_CREDENTIAL_sort(creds);
+    }
+
+    n = sk_SSL_CREDENTIAL_num(creds);
+
+    for (i = 0; i < n; i++) {
+        cred = sk_SSL_CREDENTIAL_value(creds, i);
+
+        if (SSL_CTX_add1_credential(mctx->ssl_ctx, cred) < 1) {
+            ap_log_error(APLOG_MARK, APLOG_EMERG, 0, s, APLOGNO(10603)
+                         "Init: Can't install trust anchor credential");
+            ssl_log_ssl_error(SSLLOG_MARK, APLOG_EMERG, s);
+            goto cleanup;
+        }
+    }
+
+    rv = APR_SUCCESS;
+
+cleanup:
+
+    sk_SSL_CREDENTIAL_pop_free(creds, SSL_CREDENTIAL_free);
+    sk_EVP_PKEY_pop_free(keys, EVP_PKEY_free);
+
+    return rv;
+}
+#endif
+
+
 static apr_status_t ssl_init_server_certs(server_rec *s,
                                           apr_pool_t *p,
                                           apr_pool_t *ptemp,
@@ -2328,6 +2443,16 @@ static apr_status_t ssl_init_server_ctx(server_rec *s,
         != APR_SUCCESS) {
         return rv;
     }
+
+#ifdef HAVE_SSL_CTX_ADD1_CREDENTIAL
+    /* Independent of the certificates above, which remain what is served when
+     * a client requests no trust anchor this server has a credential for. */
+    if (sc->server->pks->tai_cert_files->nelts
+        && (rv = ssl_init_server_tai_certs(s, ptemp, sc->server))
+           != APR_SUCCESS) {
+        return rv;
+    }
+#endif
 
 #ifdef HAVE_SSL_CONF_CMD
     SSL_CONF_CTX_set_ssl_ctx(cctx, sc->server->ssl_ctx);
