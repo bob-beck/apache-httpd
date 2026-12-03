@@ -2261,7 +2261,7 @@ static apr_status_t ssl_init_server_tai_certs(server_rec *s,
             goto cleanup;
         }
 
-        if (SSL_parse_private_keys(bio, keys) < 1) {
+        if (SSL_parse_pem_private_keys(bio, keys) < 1) {
             ap_log_error(APLOG_MARK, APLOG_EMERG, 0, s, APLOGNO(10712)
                          "Init: Can't read trust anchor private key file %s,"
                          " an encrypted key cannot be used here", file);
@@ -2283,7 +2283,7 @@ static apr_status_t ssl_init_server_tai_certs(server_rec *s,
             goto cleanup;
         }
 
-        if (SSL_parse_certificates_with_properties(bio, keys, creds) < 1) {
+        if (SSL_parse_pem_credentials(bio, keys, creds) < 1) {
             ap_log_error(APLOG_MARK, APLOG_EMERG, 0, s, APLOGNO(10714)
                          "Init: Can't read trust anchor certificate file %s,"
                          " check that it carries a CERTIFICATE PROPERTIES"
